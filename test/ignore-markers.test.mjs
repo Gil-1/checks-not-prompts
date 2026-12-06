@@ -43,3 +43,16 @@ test("skipped paths and docs are left out", () => {
   assert.deepEqual(newMarkers(diff("vendor/x.py", "+x = 1  # noqa"), (path) => path.startsWith("vendor/")), []);
   assert.deepEqual(newMarkers(diff("README.md", "+Use `# noqa` sparingly")), []);
 });
+
+test("a marker kept on an edited line is not new", () => {
+  assert.deepEqual(newMarkers(diff("src/x.py", "-    except Exception:  # noqa: BLE001 - why", "+    except Exception:  # noqa: BLE001")), []);
+});
+
+test("a second marker beside a kept one is new", () => {
+  assert.deepEqual(newMarkers(diff("src/x.py", "-a = 1  # noqa: E501", "+a = 1  # noqa: E501", "+b = 2  # noqa: E501")), ['src/x.py:12: adds "# noqa"']);
+});
+
+test("a marker moved to another file is new there", () => {
+  const moved = [diff("src/a.py", "-x = 1  # noqa"), diff("src/b.py", "+x = 1  # noqa")].join("\n");
+  assert.deepEqual(newMarkers(moved), ['src/b.py:11: adds "# noqa"']);
+});

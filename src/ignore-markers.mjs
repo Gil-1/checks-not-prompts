@@ -27,16 +27,27 @@ const STRING = /(["'`])(?:\\.|(?!\1).)*\1/g;
 
 export const MARKER_DIFF = ["diff", "--text", "--unified=0", "--no-color", "--find-renames"];
 
+const markerIn = (raw, inBlock) => {
+  const body = raw.replace(STRING, '""');
+  const marker = [...MARKERS, IN_COMMENT, ...(inBlock ? [IN_OPEN_BLOCK] : [])].find((pattern) => pattern.test(body));
+  return { body, found: marker ? body.match(marker)[0].trim() : null };
+};
+
+const leavesBlock = (body, inBlock) => body.lastIndexOf("/*") > body.lastIndexOf("*/") || (inBlock && !body.includes("*/"));
+
 export function newMarkers(diff, skipped = () => false) {
-  const found = [];
+  const added = [];
+  const removed = new Map();
   let path = null;
   let line = 0;
-  let inBlock = false;
+  let inAdded = false;
+  let inRemoved = false;
   for (const text of diff.split("\n")) {
     const file = text.match(/^diff --git a\/(.+) b\/(.+)$/);
     if (file) {
       path = file[2];
-      inBlock = false;
+      inAdded = false;
+      inRemoved = false;
       continue;
     }
     const hunk = text.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
@@ -44,17 +55,31 @@ export function newMarkers(diff, skipped = () => false) {
       line = Number(hunk[1]);
       continue;
     }
-    if (!path || skipped(path) || /\.(md|mdx|txt)$/.test(path) || !text.startsWith("+") || text.startsWith("+++ ")) continue;
+    if (!path || skipped(path) || /\.(md|mdx|txt)$/.test(path) || text.startsWith("+++ ") || text.startsWith("--- ")) continue;
+    if (text.startsWith("-")) {
+      const { body, found } = markerIn(text.slice(1), inRemoved);
+      if (found) removed.set(`${path}\0${found}`, (removed.get(`${path}\0${found}`) ?? 0) + 1);
+      inRemoved = leavesBlock(body, inRemoved);
+      continue;
+    }
+    if (!text.startsWith("+")) continue;
     const raw = text.slice(1);
-    const body = raw.replace(STRING, '""');
-    const marker = [...MARKERS, IN_COMMENT, ...(inBlock ? [IN_OPEN_BLOCK] : [])].find((pattern) => pattern.test(body));
+    const { body, found } = markerIn(raw, inAdded);
     const setting = [...SETTINGS, ...(SHELL.test(path) ? SHELL_SETTINGS : [])].find((pattern) => pattern.test(raw));
-    if (marker) found.push(`${path}:${line}: adds "${body.match(marker)[0].trim()}"`);
-    else if (setting) found.push(`${path}:${line}: adds "${raw.match(setting)[0].trim()}"`);
-    inBlock = body.lastIndexOf("/*") > body.lastIndexOf("*/") || (inBlock && !body.includes("*/"));
+    if (found) added.push([path, line, found]);
+    else if (setting) added.push([path, line, raw.match(setting)[0].trim()]);
+    inAdded = leavesBlock(body, inAdded);
     line += 1;
   }
-  return found;
+  return added
+    .filter(([path, , found]) => {
+      const key = `${path}\0${found}`;
+      const left = removed.get(key) ?? 0;
+      if (left === 0) return true;
+      removed.set(key, left - 1);
+      return false;
+    })
+    .map(([path, at, found]) => `${path}:${at}: adds "${found}"`);
 }
 
 export const RULE = [
