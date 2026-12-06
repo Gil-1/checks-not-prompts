@@ -61,6 +61,7 @@ export const RULE = [
   "A failing check reports a real problem in your change. Fix its cause:",
   "- copied code: make it one shared function, component, list or module that every place uses;",
   "- a lint, type or test failure: change the code until it passes for the right reason.",
-  "Never add an ignore marker, skip a test, or weaken a check, its allow-list or its settings to get a change through.",
+  "Never pad, reorder, rename or reformat code, add an ignore marker, skip a test,",
+  "or weaken a check, its allow-list or its settings to get a change through.",
   "Exceptions decided by design already sit in the check with their reason; none is added for one change."
 ].join("\n");
