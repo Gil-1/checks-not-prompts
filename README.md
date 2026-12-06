@@ -1,0 +1,77 @@
+# checks-not-prompts
+
+An AI coding agent follows a rule when a check fails if the rule is broken. A rule written only in `AGENTS.md` or a prompt is a wish: under pressure to get green, the agent skips it, or silences the check that holds it.
+
+This repo collects strict, deterministic checks that hold the rules agents break most, and the ones that stop an agent from getting around the others.
+
+## The approach
+
+1. **A rule never stays as text.** Each rule gets a check. `AGENTS.md` names the check, it doesn't replace it.
+2. **No way around a check.** A change can't add an ignore marker, skip a test or let CI pass on failure.
+3. **Checks only get stricter.** Allow-lists and counts only go down.
+4. **Each check proves it catches the bad case,** with a test.
+5. **Each failure says how to fix the code,** not only what is wrong, so the agent fixes the cause.
+
+## Checks
+
+| Check | Fails when |
+| --- | --- |
+| `comments` | A tracked file has a code comment. Lint, type and format directives, shebangs and action version tags are kept. Covers JS/TS, Python, YAML, shell, SQL, CSS, Docker files. |
+| `ignore-markers [base]` | The change adds an ignore marker since `base` (default `origin/main`): `eslint-disable`, `@ts-expect-error`, `noqa`, `type: ignore`, skipped or focused tests, `continue-on-error: true`, `\|\| true` in CI, and more. |
+| `secrets-hook` | A Claude Code hook: blocks reading `.env` files, commands that print secrets, and keys pasted into prompts or files. |
+| reusable workflow | Runs the checks above on each pull request, plus a gitleaks scan of its commits. |
+
+## Use it
+
+Node 22 or later. No install: run it from GitHub, pinned to a tag.
+
+```sh
+npx -y github:Gil-1/checks-not-prompts#v0 comments
+npx -y github:Gil-1/checks-not-prompts#v0 ignore-markers origin/main
+```
+
+In CI:
+
+```yaml
+jobs:
+  checks-not-prompts:
+    uses: Gil-1/checks-not-prompts/.github/workflows/checks.yml@v0
+```
+
+Before each push, with [lefthook](https://lefthook.dev):
+
+```yaml
+remotes:
+  - git_url: https://github.com/Gil-1/checks-not-prompts
+    ref: v0
+```
+
+For Claude Code, in `.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "npx -y github:Gil-1/checks-not-prompts#v0 secrets-hook" }] }],
+    "PreToolUse": [{ "matcher": "Bash|Read|Grep|Write|Edit|MultiEdit", "hooks": [{ "type": "command", "command": "npx -y github:Gil-1/checks-not-prompts#v0 secrets-hook" }] }]
+  }
+}
+```
+
+## Settings
+
+`checks-not-prompts.json` at the repo root:
+
+```json
+{
+  "skip": ["^src/generated/"],
+  "base": "origin/main",
+  "directiveProse": { "src/client.py": 1 }
+}
+```
+
+- `skip`: regular expressions for paths no check reads, such as generated code.
+- `directiveProse`: files allowed some text after a directive (`# noqa: BLE001 - why`). The count must match, so it only goes down as the code changes.
+
+## Your own rules
+
+Most rules that matter are about your own code: which module may do what, how a value is spelled. Write them as checks the same way: a lint rule or a test, a test that proves it catches the bad case, and a message that says how to fix the code.

@@ -1,0 +1,60 @@
+name: checks-not-prompts
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: v0
+      runner:
+        type: string
+        default: ubuntu-24.04
+      comments:
+        type: boolean
+        default: true
+      ignore-markers:
+        type: boolean
+        default: true
+      secrets:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: No code comments
+        if: inputs.comments
+        run: npx -y "github:Gil-1/checks-not-prompts#${{ inputs.version }}" comments
+      - name: No new ignore markers
+        if: inputs.ignore-markers && github.event_name == 'pull_request'
+        run: npx -y "github:Gil-1/checks-not-prompts#${{ inputs.version }}" ignore-markers "${{ github.event.pull_request.base.sha }}"
+
+  gitleaks:
+    if: inputs.secrets && github.event_name == 'pull_request'
+    runs-on: ${{ inputs.runner }}
+    env:
+      GITLEAKS_VERSION: "8.30.0"
+      GITLEAKS_SHA256: 79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP" gitleaks
+      - name: Scan the pull request's commits
+        run: >-
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --exit-code 1
+          --log-opts="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
