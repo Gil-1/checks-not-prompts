@@ -37,12 +37,8 @@ function runComments(root, config, prefixes) {
 
 function runIgnoreMarkers(root, config, base) {
   const from = base ?? config.base;
-  let since;
-  try {
-    since = git(["merge-base", from, "HEAD"], root).trim();
-  } catch {
-    return fail(`Can't find "${from}" to compare with. Fetch it, or pass the base: checks-not-prompts ignore-markers <branch or commit>.`, []);
-  }
+  const since = startOf(root, from);
+  if (!since) return fail(`Can't find "${from}" to compare with. Fetch it, or pass the base: checks-not-prompts ignore-markers <branch or commit>.`, []);
   const found = markers.newMarkers(git([...markers.MARKER_DIFF, since], root), config.skipped);
   if (found.length > 0) return fail(markers.RULE, found);
   console.log(`No new ignore markers since ${base ?? config.base}.`);
@@ -65,6 +61,15 @@ function copiesIn(tree, scan) {
   return copies.withText(placed, (name) => readFileSync(join(tree, name), "utf8"));
 }
 
+function startOf(root, from) {
+  for (const args of [["merge-base", from, "HEAD"], ["rev-parse", "--verify", "--quiet", `${from}^{commit}`]]) {
+    try {
+      return git(args, root).trim();
+    } catch {}
+  }
+  return undefined;
+}
+
 function runCopies(root, config, args) {
   const from = args.find((arg) => arg.startsWith("--base="))?.slice("--base=".length) ?? config.base;
   const named = args.filter((arg) => !arg.startsWith("--base="));
@@ -73,12 +78,8 @@ function runCopies(root, config, args) {
   if (unknown.length > 0) return fail(`No "copies" scan named ${unknown.join(", ")} in checks-not-prompts.json.`, []);
   const scans = (named.length > 0 ? named : Object.keys(all)).map((name) => all[name]);
   if (scans.length === 0) return fail(`No "copies" scans in checks-not-prompts.json: name each, with the folders to check and their jscpd options.`, []);
-  let since;
-  try {
-    since = git(["merge-base", from, "HEAD"], root).trim();
-  } catch {
-    return fail(`Can't find "${from}" to compare with. Fetch it, or pass the base: checks-not-prompts copies <branch or commit>.`, []);
-  }
+  const since = startOf(root, from);
+  if (!since) return fail(`Can't find "${from}" to compare with. Fetch it, or pass the base: checks-not-prompts copies --base=<branch or commit>.`, []);
   const baseTree = mkdtempSync(join(tmpdir(), "cnp-base-"));
   const archive = join(baseTree, "base.tar");
   const found = [];
