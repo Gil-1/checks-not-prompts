@@ -7,6 +7,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import * as comments from "../src/comments.mjs";
 import * as copies from "../src/copies.mjs";
 import { loadConfig } from "../src/config.mjs";
+import { findIn } from "../src/find.mjs";
 import * as markers from "../src/ignore-markers.mjs";
 import * as secrets from "../src/secrets-hook.mjs";
 
@@ -37,27 +38,23 @@ function runComments(root, config, prefixes) {
 
 const FLAGS = ["--all", "--new"];
 
-function findsAll(config, args) {
-  const flag = args.findLast((arg) => FLAGS.includes(arg));
-  const find = flag ? flag.slice(2) : config.find;
-  if (find !== "new" && find !== "all") throw new Error(`"find" in checks-not-prompts.json is "${find}": use "new" or "all".`);
-  return find === "all";
-}
+const findFor = (config, args) => findIn(config.find, args.findLast((arg) => FLAGS.includes(arg))?.slice(2));
 
 function runIgnoreMarkers(root, config, args) {
-  if (findsAll(config, args)) {
-    const emptyTree = git(["hash-object", "-t", "tree", "/dev/null"], root).trim();
-    const found = markers.newMarkers(git([...markers.MARKER_DIFF, emptyTree], root), config.skipped, "has");
-    if (found.length > 0) return fail(markers.RULE, found);
-    return console.log("No ignore markers in the repo.");
+  const find = findFor(config, args);
+  const emptyTree = git(["hash-object", "-t", "tree", "/dev/null"], root).trim();
+  const everyMarker = markers.markersIn(git([...markers.MARKER_DIFF, emptyTree], root), config.skipped);
+  const old = everyMarker.filter((marker) => find(marker.path) === "all");
+  const from = args.find((arg) => !FLAGS.includes(arg)) ?? config.base;
+  let added = [];
+  if (everyMarker.some((marker) => find(marker.path) === "new")) {
+    const since = startOf(root, from);
+    if (!since) return fail(`Can't find "${from}" to compare with. Fetch it, or pass the base: checks-not-prompts ignore-markers <branch or commit>.`, []);
+    added = markers.markersIn(git([...markers.MARKER_DIFF, since], root), config.skipped).filter((marker) => find(marker.path) === "new");
   }
-  const base = args.find((arg) => !FLAGS.includes(arg));
-  const from = base ?? config.base;
-  const since = startOf(root, from);
-  if (!since) return fail(`Can't find "${from}" to compare with. Fetch it, or pass the base: checks-not-prompts ignore-markers <branch or commit>.`, []);
-  const found = markers.newMarkers(git([...markers.MARKER_DIFF, since], root), config.skipped);
+  const found = [...old.map((m) => `${m.path}:${m.line}: has "${m.found}"`), ...added.map((m) => `${m.path}:${m.line}: adds "${m.found}"`)];
   if (found.length > 0) return fail(markers.RULE, found);
-  console.log(`No new ignore markers since ${from}.`);
+  console.log("No ignore markers to fix.");
 }
 
 const JSCPD = join(dirname(createRequire(import.meta.url).resolve("jscpd/package.json")), "run-jscpd.js");
@@ -94,25 +91,32 @@ function runCopies(root, config, args) {
   if (unknown.length > 0) return fail(`No "copies" scan named ${unknown.join(", ")} in checks-not-prompts.json.`, []);
   const scans = (named.length > 0 ? named : Object.keys(all)).map((name) => all[name]);
   if (scans.length === 0) return fail(`No "copies" scans in checks-not-prompts.json: name each, with the folders to check and their jscpd options.`, []);
-  if (findsAll(config, args)) {
-    const found = scans.flatMap((scan) => copies.newCopies(copiesIn(root, scan), { duplicates: [] }));
-    if (found.length > 0) return fail(copies.ALL_RULE, found);
-    return console.log("No copies in the repo.");
-  }
-  const since = startOf(root, from);
-  if (!since) return fail(`Can't find "${from}" to compare with. Fetch it, or pass the base: checks-not-prompts copies --base=<branch or commit>.`, []);
+  const find = findFor(config, args);
+  const isOld = (clone) => find(clone.firstFile.name) === "all" || find(clone.secondFile.name) === "all";
   const baseTree = mkdtempSync(join(tmpdir(), "cnp-base-"));
   const archive = join(baseTree, "base.tar");
+  let since;
   const found = [];
+  let anyOld = false;
   for (const scan of scans) {
-    rmSync(archive, { force: true });
-    git(["archive", "--format=tar", "--output", archive, since, "--", ...scan.paths], root);
-    execFileSync("tar", ["-xf", archive, "-C", baseTree]);
-    found.push(...copies.newCopies(copiesIn(root, scan), copiesIn(baseTree, scan)));
+    const current = copiesIn(root, scan);
+    const every = copies.newClones(current, { duplicates: [] });
+    const kept = every.filter(isOld);
+    anyOld ||= kept.length > 0;
+    if (every.some((clone) => !isOld(clone))) {
+      since ??= startOf(root, from);
+      if (!since) return fail(`Can't find "${from}" to compare with. Fetch it, or pass the base: checks-not-prompts copies --base=<branch or commit>.`, []);
+      rmSync(archive, { force: true });
+      git(["archive", "--format=tar", "--output", archive, since, "--", ...scan.paths], root);
+      execFileSync("tar", ["-xf", archive, "-C", baseTree]);
+      const added = new Set(copies.newClones(current, copiesIn(baseTree, scan)));
+      kept.push(...every.filter((clone) => !isOld(clone) && added.has(clone)));
+    }
+    found.push(...kept.map(copies.describe));
   }
   rmSync(baseTree, { recursive: true, force: true });
-  if (found.length > 0) return fail(copies.RULE, found);
-  console.log(`No new copies since ${from}.`);
+  if (found.length > 0) return fail(anyOld ? copies.ALL_RULE : copies.RULE, found);
+  console.log("No copies to fix.");
 }
 
 function runSecretsHook() {

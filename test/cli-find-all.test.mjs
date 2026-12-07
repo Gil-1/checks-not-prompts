@@ -53,3 +53,17 @@ test("--new overrides the settings for one run", () => {
   assert.equal(run(root, "copies", "--new").status, 0);
   assert.equal(run(root, "ignore-markers", "--new").status, 0);
 });
+
+test("per folder: old problems fail where the folder says all, and pass elsewhere", () => {
+  const root = repoWithOldProblems({ find: { src: "all" } });
+  writeFileSync(join(root, "other.test.js"), 'test.skip("old", () => {});\n');
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "x", "--allow-empty"], { cwd: root });
+  execFileSync("git", ["add", "."], { cwd: root });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "old outside src"], { cwd: root });
+  const markers = run(root, "ignore-markers");
+  assert.equal(markers.status, 1);
+  assert.match(markers.stderr, /src\/c\.test\.js/);
+  assert.doesNotMatch(markers.stderr, /other\.test\.js/);
+  assert.equal(run(root, "copies").status, 1);
+  assert.equal(run(repoWithOldProblems({ find: { lib: "all" } }), "copies").status, 0);
+});

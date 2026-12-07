@@ -36,6 +36,10 @@ const markerIn = (raw, inBlock) => {
 const leavesBlock = (body, inBlock) => body.lastIndexOf("/*") > body.lastIndexOf("*/") || (inBlock && !body.includes("*/"));
 
 export function newMarkers(diff, skipped = () => false, verb = "adds") {
+  return markersIn(diff, skipped).map(({ path, line, found }) => `${path}:${line}: ${verb} "${found}"`);
+}
+
+export function markersIn(diff, skipped = () => false) {
   const added = [];
   const removed = new Map();
   let path = null;
@@ -79,7 +83,7 @@ export function newMarkers(diff, skipped = () => false, verb = "adds") {
       removed.set(key, left - 1);
       return false;
     })
-    .map(([path, at, found]) => `${path}:${at}: ${verb} "${found}"`);
+    .map(([path, line, found]) => ({ path, line, found }));
 }
 
 export const RULE = [

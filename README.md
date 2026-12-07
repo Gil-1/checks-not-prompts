@@ -67,7 +67,7 @@ For Claude Code, in `.claude/settings.json`:
 {
   "skip": ["^src/generated/"],
   "base": "origin/main",
-  "find": "new",
+  "find": { "web/src": "all" },
   "directiveProse": { "src/client.py": 1 },
   "copies": {
     "web": { "paths": ["web/src"], "options": ["--ignore-identifiers", "--ignore", "**/*.json"] },
@@ -76,7 +76,7 @@ For Claude Code, in `.claude/settings.json`:
 }
 ```
 
-- `find`: `new` (the default) fails only on what a change adds since `base`, so the checks can start on a repo that already has some. `all` fails on every copy and ignore marker in the repo: use it to list what to clean, then keep it once the repo is clean. `--all` and `--new` override it for one run.
+- `find`: what fails, for the whole repo or per folder. `new` (the default) fails only on what a change adds since `base`, so a check can start on a repo that already has problems. `all` fails on every copy and ignore marker already there. Give one value (`"find": "all"`) or folders (`"find": {"web/src": "all", "web/legacy": "new"}`): the deepest folder that holds a file wins, `"."` sets the rest of the repo, and anything not named stays `new`. A copy counts as `all` when either of its two places is. `--all` and `--new` override it for one run, to list everything left to clean.
 - `skip`: regular expressions for paths no check reads, such as generated code.
 - `copies`: named scans, each with the `paths` to read and the jscpd `options` for them. With no scan named, `copies` runs them all.
 - `directiveProse`: files allowed some text after a directive (`# noqa: BLE001 - why`). The count must match, so it only goes down as the code changes.

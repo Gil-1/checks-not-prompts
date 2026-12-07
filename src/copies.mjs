@@ -43,6 +43,13 @@ export function withText(report, read) {
 }
 
 export function newCopies(report, baseReport) {
+  return newClones(report, baseReport).map(describe);
+}
+
+export const describe = ({ firstFile, secondFile }) =>
+  `${firstFile.name}:${firstFile.startLoc.line}-${firstFile.endLoc.line} copies ${secondFile.name}:${secondFile.startLoc.line}-${secondFile.endLoc.line}`;
+
+export function newClones(report, baseReport) {
   const onBase = new Map();
   for (const clone of baseReport.duplicates.filter((clone) => !overlapsItself(clone))) onBase.set(key(clone), (onBase.get(key(clone)) ?? 0) + 1);
   return report.duplicates
@@ -51,11 +58,7 @@ export function newCopies(report, baseReport) {
       const left = onBase.get(key(clone)) ?? 0;
       onBase.set(key(clone), left - 1);
       return left <= 0;
-    })
-    .map(
-      ({ firstFile, secondFile }) =>
-        `${firstFile.name}:${firstFile.startLoc.line}-${firstFile.endLoc.line} copies ${secondFile.name}:${secondFile.startLoc.line}-${secondFile.endLoc.line}`
-    );
+    });
 }
 
 export const readReport = (path) => JSON.parse(readFileSync(path, "utf8"));
