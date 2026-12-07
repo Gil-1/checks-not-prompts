@@ -18,6 +18,7 @@ This repo collects strict, deterministic checks that hold the rules agents break
 | --- | --- |
 | `comments` | A tracked file has a code comment. Lint, type and format directives, shebangs and action version tags are kept. Covers JS/TS, Python, YAML, shell, SQL, CSS, Docker files. |
 | `ignore-markers [base]` | The change adds an ignore marker since `base` (default `origin/main`): `eslint-disable`, `@ts-expect-error`, `noqa`, `type: ignore`, skipped or focused tests, `continue-on-error: true`, `\|\| true` in CI, and more. |
+| `copies [scan...] [--base=<commit>]` | The change adds code that copies code elsewhere, found with [jscpd](https://github.com/kucherenko/jscpd). Copies already on the base pass, so it can start on a repo that has some. A copy whose names changed still counts where a scan passes `--ignore-identifiers`. A long list matching itself one line down, and a match made only of names (two icon maps), are not copies. |
 | `secrets-hook` | A Claude Code hook: blocks reading `.env` files, commands that print secrets, and keys pasted into prompts or files. |
 | reusable workflow | Runs the checks above on each pull request, plus a gitleaks scan of its commits. |
 
@@ -28,6 +29,7 @@ Node 22 or later. No install: run it from GitHub, pinned to a tag.
 ```sh
 npx -y github:Gil-1/checks-not-prompts#v0 comments
 npx -y github:Gil-1/checks-not-prompts#v0 ignore-markers origin/main
+npx -y github:Gil-1/checks-not-prompts#v0 copies
 ```
 
 In CI:
@@ -65,11 +67,16 @@ For Claude Code, in `.claude/settings.json`:
 {
   "skip": ["^src/generated/"],
   "base": "origin/main",
-  "directiveProse": { "src/client.py": 1 }
+  "directiveProse": { "src/client.py": 1 },
+  "copies": {
+    "web": { "paths": ["web/src"], "options": ["--ignore-identifiers", "--ignore", "**/*.json"] },
+    "python": { "paths": ["src"], "options": ["--format", "python", "--ignore-identifiers"] }
+  }
 }
 ```
 
 - `skip`: regular expressions for paths no check reads, such as generated code.
+- `copies`: named scans, each with the `paths` to read and the jscpd `options` for them. With no scan named, `copies` runs them all.
 - `directiveProse`: files allowed some text after a directive (`# noqa: BLE001 - why`). The count must match, so it only goes down as the code changes.
 
 ## Your own rules

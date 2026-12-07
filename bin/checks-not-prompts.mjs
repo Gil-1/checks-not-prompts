@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
 import * as comments from "../src/comments.mjs";
+import * as copies from "../src/copies.mjs";
 import { loadConfig } from "../src/config.mjs";
 import * as markers from "../src/ignore-markers.mjs";
 import * as secrets from "../src/secrets-hook.mjs";
@@ -45,6 +48,51 @@ function runIgnoreMarkers(root, config, base) {
   console.log(`No new ignore markers since ${base ?? config.base}.`);
 }
 
+const JSCPD = join(dirname(createRequire(import.meta.url).resolve("jscpd/package.json")), "run-jscpd.js");
+
+function copiesIn(tree, scan) {
+  const output = mkdtempSync(join(tmpdir(), "cnp-copies-"));
+  const scanned = scan.paths.map((path) => join(tree, path)).filter(existsSync);
+  if (scanned.length === 0) return { duplicates: [] };
+  execFileSync(process.execPath, [JSCPD, ...scanned, ...(scan.options ?? []), "--silent", "--reporters", "json", "--output", output], {
+    stdio: ["ignore", "ignore", "inherit"]
+  });
+  const report = copies.readReport(join(output, "jscpd-report.json"));
+  rmSync(output, { recursive: true, force: true });
+  const located = (name) => (name.startsWith("/") ? name : scanned.map((folder) => join(folder, name)).find(existsSync) ?? resolve(tree, name));
+  const inTree = (file) => ({ ...file, name: relative(tree, located(file.name)) });
+  const placed = { duplicates: report.duplicates.map((clone) => ({ ...clone, firstFile: inTree(clone.firstFile), secondFile: inTree(clone.secondFile) })) };
+  return copies.withText(placed, (name) => readFileSync(join(tree, name), "utf8"));
+}
+
+function runCopies(root, config, args) {
+  const from = args.find((arg) => arg.startsWith("--base="))?.slice("--base=".length) ?? config.base;
+  const named = args.filter((arg) => !arg.startsWith("--base="));
+  const all = config.copies ?? {};
+  const unknown = named.filter((name) => !(name in all));
+  if (unknown.length > 0) return fail(`No "copies" scan named ${unknown.join(", ")} in checks-not-prompts.json.`, []);
+  const scans = (named.length > 0 ? named : Object.keys(all)).map((name) => all[name]);
+  if (scans.length === 0) return fail(`No "copies" scans in checks-not-prompts.json: name each, with the folders to check and their jscpd options.`, []);
+  let since;
+  try {
+    since = git(["merge-base", from, "HEAD"], root).trim();
+  } catch {
+    return fail(`Can't find "${from}" to compare with. Fetch it, or pass the base: checks-not-prompts copies <branch or commit>.`, []);
+  }
+  const baseTree = mkdtempSync(join(tmpdir(), "cnp-base-"));
+  const archive = join(baseTree, "base.tar");
+  const found = [];
+  for (const scan of scans) {
+    rmSync(archive, { force: true });
+    git(["archive", "--format=tar", "--output", archive, since, "--", ...scan.paths], root);
+    execFileSync("tar", ["-xf", archive, "-C", baseTree]);
+    found.push(...copies.newCopies(copiesIn(root, scan), copiesIn(baseTree, scan)));
+  }
+  rmSync(baseTree, { recursive: true, force: true });
+  if (found.length > 0) return fail(copies.RULE, found);
+  console.log(`No new copies since ${from}.`);
+}
+
 function runSecretsHook() {
   const what = secrets.blockedReason(JSON.parse(readFileSync(0, "utf8")));
   if (!what) return;
@@ -56,6 +104,8 @@ const USAGE = `Usage: checks-not-prompts <check> [args]
 
   comments [paths...]      fail on any code comment in tracked files
   ignore-markers [base]    fail on ignore markers added since base (default origin/main)
+  copies [scan...] [--base=<commit>]
+                           fail on code copied since base, with jscpd (named scans in checks-not-prompts.json)
   secrets-hook             Claude Code hook: read the hook event on stdin, block secrets`;
 
 const [command, ...args] = process.argv.slice(2);
@@ -63,6 +113,7 @@ const root = () => git(["rev-parse", "--show-toplevel"], process.cwd()).trim();
 
 if (command === "comments") runComments(root(), loadConfig(root()), args);
 else if (command === "ignore-markers") runIgnoreMarkers(root(), loadConfig(root()), args[0]);
+else if (command === "copies") runCopies(root(), loadConfig(root()), args);
 else if (command === "secrets-hook") runSecretsHook();
 else {
   console.error(USAGE);

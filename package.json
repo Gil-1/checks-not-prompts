@@ -1,18 +1,27 @@
 {
   "name": "checks-not-prompts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Agent rules that live in checks, not in prompts.",
   "license": "MIT",
   "type": "module",
-  "bin": { "checks-not-prompts": "bin/checks-not-prompts.mjs" },
-  "files": ["bin", "src", "lefthook.yml"],
-  "engines": { "node": ">=22" },
+  "bin": {
+    "checks-not-prompts": "bin/checks-not-prompts.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "lefthook.yml"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test \"test/**/*.test.mjs\"",
     "self-check": "node bin/checks-not-prompts.mjs comments"
   },
   "dependencies": {
     "@typescript/typescript6": "6.0.2",
-    "yaml": "2.9.1"
+    "yaml": "2.9.1",
+    "jscpd": "5.4.3"
   }
 }

@@ -15,6 +15,9 @@ on:
       ignore-markers:
         type: boolean
         default: true
+      copies:
+        type: boolean
+        default: false
       secrets:
         type: boolean
         default: true
@@ -38,6 +41,9 @@ jobs:
       - name: No new ignore markers
         if: inputs.ignore-markers && github.event_name == 'pull_request'
         run: npx -y "github:Gil-1/checks-not-prompts#${{ inputs.version }}" ignore-markers "${{ github.event.pull_request.base.sha }}"
+      - name: No new copies
+        if: inputs.copies && github.event_name == 'pull_request'
+        run: npx -y "github:Gil-1/checks-not-prompts#${{ inputs.version }}" copies "--base=${{ github.event.pull_request.base.sha }}"
 
   gitleaks:
     if: inputs.secrets && github.event_name == 'pull_request'
