@@ -60,6 +60,12 @@ export function newCopies(report, baseReport) {
 
 export const readReport = (path) => JSON.parse(readFileSync(path, "utf8"));
 
+export const ALL_RULE = [
+  "This code is copied in more than one place. Make it one shared function, component, list or module that every place uses.",
+  "Names count as equal where the settings say so, so a copy with renamed variables is still a copy.",
+  "Never pad, reorder, rename or reformat code, or add an ignore marker, to get past this check."
+].join("\n");
+
 export const RULE = [
   "This change copies code that is already somewhere else. Make it one shared function, component, list or module that every place uses.",
   "Names count as equal where the settings say so, so a copy with renamed variables is still a copy.",

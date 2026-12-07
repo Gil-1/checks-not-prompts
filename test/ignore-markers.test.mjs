@@ -56,3 +56,11 @@ test("a marker moved to another file is new there", () => {
   const moved = [diff("src/a.py", "-x = 1  # noqa"), diff("src/b.py", "+x = 1  # noqa")].join("\n");
   assert.deepEqual(newMarkers(moved), ['src/b.py:11: adds "# noqa"']);
 });
+
+test("a function named like a focused test, or a test helper passed by name, is not a marker", () => {
+  assert.deepEqual(newMarkers(diff("a.ts", "+if (!observer) fit();", "+RuleTester.itOnly = it.only;")), []);
+});
+
+test("focused and skipped tests are refused when called", () => {
+  assert.equal(newMarkers(diff("a.test.ts", '+fit("runs alone", () => {});', '+it.only("runs alone", () => {});', '+test.skip.each([1])("x", () => {});')).length, 3);
+});

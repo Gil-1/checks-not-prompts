@@ -35,13 +35,29 @@ function runComments(root, config, prefixes) {
   console.log(`No code comments in ${files.length} files.`);
 }
 
-function runIgnoreMarkers(root, config, base) {
+const FLAGS = ["--all", "--new"];
+
+function findsAll(config, args) {
+  const flag = args.findLast((arg) => FLAGS.includes(arg));
+  const find = flag ? flag.slice(2) : config.find;
+  if (find !== "new" && find !== "all") throw new Error(`"find" in checks-not-prompts.json is "${find}": use "new" or "all".`);
+  return find === "all";
+}
+
+function runIgnoreMarkers(root, config, args) {
+  if (findsAll(config, args)) {
+    const emptyTree = git(["hash-object", "-t", "tree", "/dev/null"], root).trim();
+    const found = markers.newMarkers(git([...markers.MARKER_DIFF, emptyTree], root), config.skipped, "has");
+    if (found.length > 0) return fail(markers.RULE, found);
+    return console.log("No ignore markers in the repo.");
+  }
+  const base = args.find((arg) => !FLAGS.includes(arg));
   const from = base ?? config.base;
   const since = startOf(root, from);
   if (!since) return fail(`Can't find "${from}" to compare with. Fetch it, or pass the base: checks-not-prompts ignore-markers <branch or commit>.`, []);
   const found = markers.newMarkers(git([...markers.MARKER_DIFF, since], root), config.skipped);
   if (found.length > 0) return fail(markers.RULE, found);
-  console.log(`No new ignore markers since ${base ?? config.base}.`);
+  console.log(`No new ignore markers since ${from}.`);
 }
 
 const JSCPD = join(dirname(createRequire(import.meta.url).resolve("jscpd/package.json")), "run-jscpd.js");
@@ -72,12 +88,17 @@ function startOf(root, from) {
 
 function runCopies(root, config, args) {
   const from = args.find((arg) => arg.startsWith("--base="))?.slice("--base=".length) ?? config.base;
-  const named = args.filter((arg) => !arg.startsWith("--base="));
+  const named = args.filter((arg) => !arg.startsWith("--base=") && !FLAGS.includes(arg));
   const all = config.copies ?? {};
   const unknown = named.filter((name) => !(name in all));
   if (unknown.length > 0) return fail(`No "copies" scan named ${unknown.join(", ")} in checks-not-prompts.json.`, []);
   const scans = (named.length > 0 ? named : Object.keys(all)).map((name) => all[name]);
   if (scans.length === 0) return fail(`No "copies" scans in checks-not-prompts.json: name each, with the folders to check and their jscpd options.`, []);
+  if (findsAll(config, args)) {
+    const found = scans.flatMap((scan) => copies.newCopies(copiesIn(root, scan), { duplicates: [] }));
+    if (found.length > 0) return fail(copies.ALL_RULE, found);
+    return console.log("No copies in the repo.");
+  }
   const since = startOf(root, from);
   if (!since) return fail(`Can't find "${from}" to compare with. Fetch it, or pass the base: checks-not-prompts copies --base=<branch or commit>.`, []);
   const baseTree = mkdtempSync(join(tmpdir(), "cnp-base-"));
@@ -104,16 +125,17 @@ function runSecretsHook() {
 const USAGE = `Usage: checks-not-prompts <check> [args]
 
   comments [paths...]      fail on any code comment in tracked files
-  ignore-markers [base]    fail on ignore markers added since base (default origin/main)
-  copies [scan...] [--base=<commit>]
-                           fail on code copied since base, with jscpd (named scans in checks-not-prompts.json)
+  ignore-markers [base] [--all|--new]
+                           fail on ignore markers added since base (default origin/main), or on every one with --all
+  copies [scan...] [--base=<commit>] [--all|--new]
+                           fail on code copied since base, or on every copy with --all, with jscpd (named scans in checks-not-prompts.json)
   secrets-hook             Claude Code hook: read the hook event on stdin, block secrets`;
 
 const [command, ...args] = process.argv.slice(2);
 const root = () => git(["rev-parse", "--show-toplevel"], process.cwd()).trim();
 
 if (command === "comments") runComments(root(), loadConfig(root()), args);
-else if (command === "ignore-markers") runIgnoreMarkers(root(), loadConfig(root()), args[0]);
+else if (command === "ignore-markers") runIgnoreMarkers(root(), loadConfig(root()), args);
 else if (command === "copies") runCopies(root(), loadConfig(root()), args);
 else if (command === "secrets-hook") runSecretsHook();
 else {

@@ -6,6 +6,7 @@ export const CONFIG_FILE = "checks-not-prompts.json";
 const DEFAULTS = {
   skip: ["(^|/)node_modules/", "\\.lock$", "(^|/)pnpm-lock\\.yaml$", "(^|/)package-lock\\.json$"],
   base: "origin/main",
+  find: "new",
   directiveProse: {}
 };
 

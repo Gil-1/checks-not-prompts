@@ -3,8 +3,8 @@ const MARKERS = [
   /\bpytest\.mark\.(skip|skipif|xfail)\b/,
   /\bpytest\.(skip|xfail)\(/,
   /\bunittest\.skip\w*\b/,
-  /\b(test|it|describe)\.(skip|skipIf|runIf|todo|fails|only)\b/,
-  /\b(xit|xdescribe|xtest|fit|fdescribe)\(/,
+  /\b(test|it|describe)\.(skip|skipIf|runIf|todo|fails|only)\b(?=\s*[(.])/,
+  /(?<![\w.$])(xit|xdescribe|xtest|fit|fdescribe)\(\s*""/,
   /^\s*(collect_ignore(_glob)?\s*=|def pytest_ignore_collect|def pytest_collection_modifyitems)/,
   /\/\/\s*(nolint|#nosec|lint:ignore)\b/,
   /#\[allow\(/,
@@ -35,7 +35,7 @@ const markerIn = (raw, inBlock) => {
 
 const leavesBlock = (body, inBlock) => body.lastIndexOf("/*") > body.lastIndexOf("*/") || (inBlock && !body.includes("*/"));
 
-export function newMarkers(diff, skipped = () => false) {
+export function newMarkers(diff, skipped = () => false, verb = "adds") {
   const added = [];
   const removed = new Map();
   let path = null;
@@ -79,7 +79,7 @@ export function newMarkers(diff, skipped = () => false) {
       removed.set(key, left - 1);
       return false;
     })
-    .map(([path, at, found]) => `${path}:${at}: adds "${found}"`);
+    .map(([path, at, found]) => `${path}:${at}: ${verb} "${found}"`);
 }
 
 export const RULE = [
