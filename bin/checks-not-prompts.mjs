@@ -19,12 +19,31 @@ function fail(rule, problems) {
   process.exitCode = 1;
 }
 
+function descriptionsIn(value, found = []) {
+  if (Array.isArray(value)) value.forEach((item) => descriptionsIn(item, found));
+  else if (value && typeof value === "object") {
+    for (const [key, item] of Object.entries(value)) {
+      if (key === "description" && typeof item === "string") found.push(item);
+      descriptionsIn(item, found);
+    }
+  }
+  return found;
+}
+
+function pythonStringSettings(root, config) {
+  const { docstrings, sqlComments } = config;
+  const readBy = docstrings?.readByMachineIn?.flatMap((path) => descriptionsIn(JSON.parse(readFileSync(join(root, path), "utf8"))));
+  return { docstrings: readBy ? { readBy } : docstrings, sqlComments, python: config.python };
+}
+
 function runComments(root, config, prefixes) {
   const files = git(["ls-files", "--", ...prefixes], root)
     .split("\n")
     .filter((path) => path && !config.skipped(path));
-  const python = comments.pythonComments(files.filter(comments.isPython), root);
-  const plain = [];
+  const pythonFiles = files.filter(comments.isPython);
+  const python = comments.pythonComments(pythonFiles, root, config.python);
+  const inStrings = comments.pythonStringComments(pythonFiles, root, pythonStringSettings(root, config));
+  const plain = pythonFiles.flatMap((path) => inStrings[path].map((line) => `${path}:${line}`));
   const prose = {};
   for (const path of files) {
     const raw = comments.isPython(path) ? python[path] : comments.rawComments(path, readFileSync(resolve(root, path), "utf8"));

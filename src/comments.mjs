@@ -107,9 +107,48 @@ function lineComments(source, marker) {
 
 export const isPython = (path) => extname(path) === ".py";
 
-export function pythonComments(paths, cwd) {
+const runPython = (python = ["python3"], script, args, cwd) =>
+  JSON.parse(execFileSync(python[0], [...python.slice(1), "-I", "-c", script, ...args], { cwd, encoding: "utf8", maxBuffer: 1 << 28 }));
+
+export function pythonComments(paths, cwd, python) {
   if (paths.length === 0) return {};
-  return JSON.parse(execFileSync("python3", ["-I", "-c", PYTHON_COMMENTS, ...paths], { cwd, encoding: "utf8", maxBuffer: 1 << 28 }));
+  return runPython(python, PYTHON_COMMENTS, paths, cwd);
+}
+
+const PYTHON_STRINGS = `
+import ast, inspect, json, re, sys
+settings = json.loads(sys.argv[1])
+docstrings = settings.get("docstrings")
+read_by = set(docstrings.get("readBy", [])) if isinstance(docstrings, dict) else set()
+sql = settings.get("sqlComments")
+sql_skip = [re.compile(p) for p in (sql.get("skip", []) if isinstance(sql, dict) else [])]
+SQL_COMMENT = re.compile(r"(^|\\s)--[ \\t]+\\S")
+found = {}
+for path in sys.argv[2:]:
+    source = open(path, encoding="utf-8").read()
+    lines = set()
+    tree = ast.parse(source)
+    if sql and not any(p.search(path) for p in sql_skip):
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                lines.update(node.lineno + i for i, line in enumerate(node.value.splitlines()) if SQL_COMMENT.search(line))
+    if docstrings:
+        reads_its_doc = re.search(r"\\b__doc__\\b", source) is not None
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            doc = ast.get_docstring(node, clean=False)
+            if not doc or (isinstance(node, ast.Module) and reads_its_doc):
+                continue
+            if inspect.cleandoc(doc).split("\\f")[0] not in read_by:
+                lines.add(node.body[0].lineno)
+    found[path] = sorted(lines)
+print(json.dumps(found))
+`;
+
+export function pythonStringComments(paths, cwd, settings) {
+  if (paths.length === 0 || !(settings.docstrings || settings.sqlComments)) return Object.fromEntries(paths.map((path) => [path, []]));
+  return runPython(settings.python, PYTHON_STRINGS, [JSON.stringify(settings), ...paths], cwd);
 }
 
 export function classify(path, comments) {

@@ -71,6 +71,8 @@ For Claude Code, in `.claude/settings.json`:
   "base": "origin/main",
   "find": { "web/src": "all" },
   "directiveProse": { "src/client.py": 1 },
+  "docstrings": true,
+  "sqlComments": { "skip": ["^db/migrations/"] },
   "adrs": ["docs/adr"],
   "frozen": ["db/migrations/"],
   "copies": {
@@ -81,6 +83,9 @@ For Claude Code, in `.claude/settings.json`:
 ```
 
 - `find`: what fails, for the whole repo or per folder. `new` (the default) fails only on what a change adds since `base`, so a check can start on a repo that already has problems. `all` fails on every copy and ignore marker already there. Give one value (`"find": "all"`) or folders (`"find": {"web/src": "all", "web/legacy": "new"}`): the deepest folder that holds a file wins, `"."` sets the rest of the repo, and anything not named stays `new`. A copy counts as `all` when either of its two places is. `--all` and `--new` override it for one run, to list everything left to clean.
+- `docstrings`: `true` counts Python docstrings as comments, except a module's own when it reads `__doc__`. `{"readByMachineIn": ["openapi.json"]}` also keeps a docstring whose text is a `description` in one of those JSON files, such as the API docs FastAPI builds from route docstrings. Off by default.
+- `sqlComments`: `true` counts `-- ` comments inside Python strings, the SQL a query sends. `{"skip": ["^db/migrations/"]}` leaves paths out. Off by default.
+- `python`: the command that reads Python code, as a list, when the code needs a newer Python than the system one: `["uv", "run", "--no-sync", "python"]`. Default `["python3"]`.
 - `adrs`: the folders that hold ADRs. Without it, `adr-names` is off.
 - `frozen`: folders (ending in `/`) or files that never change once on the base. Without it, `frozen` is off.
 - `skip`: regular expressions for paths no check reads, such as generated code.
