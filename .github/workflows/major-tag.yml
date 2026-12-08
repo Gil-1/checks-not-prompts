@@ -1,0 +1,21 @@
+name: Move major tag
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Point vN at the newest vN.x.y release
+        run: |
+          tag=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+          major=${tag%%.*}
+          git tag -f "$major" "$tag^{commit}"
+          git push -f origin "refs/tags/$major"
+          echo "$major now points at $tag"
