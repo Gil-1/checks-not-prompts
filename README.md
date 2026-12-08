@@ -21,8 +21,11 @@ This repo collects strict, deterministic checks that hold the rules agents break
 | `copies [scan...] [--base=<commit>] [--all]` | The change adds code that copies code elsewhere, found with [jscpd](https://github.com/kucherenko/jscpd). Copies already on the base pass, so it can start on a repo that has some. A copy whose names changed still counts where a scan passes `--ignore-identifiers`. A long list matching itself one line down, and a match made only of names (two icon maps), are not copies. With `--all`, every copy in the repo. |
 | `adr-names` | An ADR breaks [Matt Pocock's ADR format](https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/ADR-FORMAT.md): its file is not `NNNN-slug.md`, its first line is not a `# ` title naming the decision (no number, date or "ADR" label), the slug does not follow the title (cutting it at a comma or semicolon is fine), or two ADRs share a number, as when two branches each took the next one. Turned on by `adrs`. |
 | `frozen [--base=<commit>]` | A file under `frozen` that the base already has is edited, deleted or renamed, such as an applied migration. New files pass. Turned on by `frozen`. |
+| `setup` | The repo is below the minimum setup: a command named in `setup.ci` runs in no workflow under `.github/workflows`, Python code has no Ruff config, Ruff does not select `E, F, I, UP, B, BLE, C4, ARG, RUF100` or ignores one of them (`E501` aside, the formatter's job), a `tsconfig*.json` runs without `strict` or turns one of its flags off (`extends` followed), or a Biome config turns the linter, its recommended rules or any rule off. The minimum lives in this package, so a repo can't lower it. Not read yet: ESLint (its config is code), Ruff `per-file-ignores` and `extend`, Biome `extends`. A tsconfig extending an npm package needs the repo's dependencies installed first. Turned on by `setup`. |
+| `generated` | A generated file differs from what its command writes, such as API types built from an OpenAPI schema: each command under `generated` runs, then any change to its `paths` fails. Run it in the CI job that has the tools the command needs. |
+| `init` | Not a check: writes `checks-not-prompts.json`, a workflow calling the reusable one and, for Python without one, a `ruff.toml` at the minimum. It never overwrites a file. Then run `setup` and fix what it lists. |
 | `secrets-hook` | A Claude Code hook: blocks reading `.env` files, commands that print secrets, and keys pasted into prompts or files. |
-| reusable workflow | Runs the checks above on each pull request, plus a gitleaks scan of its commits. |
+| reusable workflow | Runs the checks above on each pull request, plus a gitleaks scan of its commits and, with `actionlint: true`, [actionlint](https://github.com/rhysd/actionlint) on the workflows. Each check is an input, off unless turned on, except `comments`, `ignore-markers` and `secrets`. |
 
 ## Use it
 
@@ -75,6 +78,8 @@ For Claude Code, in `.claude/settings.json`:
   "sqlComments": { "skip": ["^db/migrations/"] },
   "adrs": ["docs/adr"],
   "frozen": ["db/migrations/"],
+  "setup": { "ci": ["uv run pytest", "uv run ruff check", "npx tsc --noEmit"] },
+  "generated": [{ "run": "scripts/gen-api-types.sh", "paths": ["web/api.d.ts"] }],
   "copies": {
     "web": { "paths": ["web/src"], "options": ["--ignore-identifiers", "--ignore", "**/*.json"] },
     "python": { "paths": ["src"], "options": ["--format", "python", "--ignore-identifiers"] }
@@ -88,6 +93,8 @@ For Claude Code, in `.claude/settings.json`:
 - `python`: the command that reads Python code, as a list, when the code needs a newer Python than the system one: `["uv", "run", "--no-sync", "python"]`. Default `["python3"]`.
 - `adrs`: the folders that hold ADRs. Without it, `adr-names` is off.
 - `frozen`: folders (ending in `/`) or files that never change once on the base. Without it, `frozen` is off.
+- `setup`: `ci` lists the commands at least one workflow step must run (a step's `run` contains the text): the lint, type check and test commands. Without it, `setup` is off.
+- `generated`: each `run` is a shell command, and `paths` the files it writes. Without it, `generated` is off.
 - `skip`: regular expressions for paths no check reads, such as generated code.
 - `copies`: named scans, each with the `paths` to read and the jscpd `options` for them. With no scan named, `copies` runs them all.
 - `directiveProse`: files allowed some text after a directive (`# noqa: BLE001 - why`). The count must match, so it only goes down as the code changes.
