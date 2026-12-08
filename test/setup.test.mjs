@@ -52,7 +52,9 @@ test("a command named in setup.ci that no workflow runs fails", () => {
 test("a step that never runs, or only names the command, does not count", () => {
   fails({ ".github/workflows/ci.yml": CI.replace("      - run: uv run pytest", "      - if: false\n        run: uv run pytest") }, /uv run pytest/);
   fails({ ".github/workflows/ci.yml": CI.replace("run: uv run pytest", "run: echo uv run pytest") }, /uv run pytest/);
+  fails({ ".github/workflows/ci.yml": CI.replace("      - run: uv run pytest", "      - if: ${{false}}\n        run: uv run pytest") }, /uv run pytest/);
   passes({ ".github/workflows/ci.yml": CI.replace("run: uv run pytest", "run: |\n          uv sync\n          uv run pytest -x") });
+  passes({ ".github/workflows/ci.yml": CI.replace("run: uv run pytest", "run: uv sync && uv run pytest") });
 });
 
 test("an empty setup.ci fails: CI must run the lint, types and tests", () => {

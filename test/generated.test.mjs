@@ -27,6 +27,11 @@ test("generated files that match their source pass", () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
+test("a path written as ./file is the same file", () => {
+  const result = run(repo([{ run: "cp api.txt types.txt", paths: ["./types.txt"] }], "id\nname\n"));
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test("a generated file that differs from what its command writes fails, and names the command", () => {
   const result = run(repo(fromApi, "id\n"));
   assert.equal(result.status, 1);

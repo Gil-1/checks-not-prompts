@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, posix, relative, resolve } from "node:path";
 import * as adrs from "../src/adr-names.mjs";
 import * as comments from "../src/comments.mjs";
 import * as copies from "../src/copies.mjs";
@@ -201,7 +201,8 @@ function runGenerated(root, config) {
   if (!generated?.length) {
     return fail(`Turn this check on in checks-not-prompts.json with "generated": [{"run": "<command>", "paths": ["<files it writes>"]}].`, []);
   }
-  const problems = generated.flatMap(({ run, paths }) => {
+  const problems = generated.flatMap(({ run, paths: named }) => {
+    const paths = named.map((path) => posix.normalize(path));
     const result = spawnSync("sh", ["-c", run], { cwd: root, stdio: ["ignore", process.stderr, process.stderr] });
     if (result.status !== 0) return [`"${run}" failed: fix it so it writes ${paths.join(", ")}.`];
     const trackedPaths = new Set(git(["ls-files", "-z", "--", ...paths], root).split("\0").filter(Boolean));

@@ -99,14 +99,14 @@ export function biomeProblems(files) {
   });
 }
 
-const NEVER = [false, "false", "${{ false }}"];
+const never = (condition) => condition === false || (typeof condition === "string" && condition.replace(/^\s*\$\{\{|\}\}\s*$/g, "").trim() === "false");
 
 const runsIn = (workflow) =>
   Object.values(parseYaml(workflow)?.jobs ?? {})
-    .filter((job) => !NEVER.includes(job?.if))
-    .flatMap((job) => (job?.steps ?? []).filter((step) => !NEVER.includes(step?.if)).map((step) => step?.run))
+    .filter((job) => !never(job?.if))
+    .flatMap((job) => (job?.steps ?? []).filter((step) => !never(step?.if)).map((step) => step?.run))
     .filter((run) => typeof run === "string")
-    .flatMap((run) => run.split("\n").map((line) => line.trim()));
+    .flatMap((run) => run.split(/\n|&&|;/).map((line) => line.trim()));
 
 const runsCommand = (line, command) => line === command || line.startsWith(`${command} `);
 
