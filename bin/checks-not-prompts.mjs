@@ -174,8 +174,8 @@ const FROZEN_RULE = [
 ].join("\n");
 
 const tracked = (root, config) =>
-  git(["ls-files", "--cached", "--others", "--exclude-standard"], root)
-    .split("\n")
+  git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], root)
+    .split("\0")
     .filter((path) => path && !config.skipped(path));
 
 const withText = (root, paths) => paths.map((path) => ({ path, text: readFileSync(join(root, path), "utf8") }));
@@ -204,10 +204,17 @@ function runGenerated(root, config) {
   const problems = generated.flatMap(({ run, paths }) => {
     const result = spawnSync("sh", ["-c", run], { cwd: root, stdio: ["ignore", process.stderr, process.stderr] });
     if (result.status !== 0) return [`"${run}" failed: fix it so it writes ${paths.join(", ")}.`];
-    return git(["status", "--porcelain", "--untracked-files=all", "--", ...paths], root)
-      .split("\n")
+    const trackedPaths = new Set(git(["ls-files", "-z", "--", ...paths], root).split("\0").filter(Boolean));
+    const missing = paths.filter((path) => !existsSync(join(root, path)) || !trackedPaths.has(path));
+    const changed = git(["status", "--porcelain", "-z", "--untracked-files=all", "--", ...paths], root)
+      .split("\0")
       .filter(Boolean)
-      .map((line) => `${line.slice(3)} differs from what "${run}" writes`);
+      .map((line) => line.slice(3))
+      .filter((path) => !missing.includes(path));
+    return [
+      ...missing.map((path) => `${path} is not in git as "${run}" writes it: run the command and commit the file.`),
+      ...changed.map((path) => `${path} differs from what "${run}" writes`)
+    ];
   });
   if (problems.length > 0) return fail(GENERATED_RULE, problems);
   console.log(`Generated files match their commands: ${generated.flatMap((item) => item.paths).join(", ")}.`);
@@ -232,7 +239,8 @@ function runInit(root) {
   writeNew(root, "checks-not-prompts.json", `${JSON.stringify(settings, null, 2)}\n`);
   const workflows = withText(root, files.filter((path) => setup.WORKFLOW_FILES.test(path) && existsSync(join(root, path))));
   if (!init.callsSharedWorkflow(workflows)) writeNew(root, ".github/workflows/checks-not-prompts.yml", init.workflowFor(settings));
-  if (init.needsRuff(files)) writeNew(root, "ruff.toml", init.RUFF_TOML);
+  const ruffFiles = withText(root, files.filter((path) => setup.RUFF_FILES.test(path) && existsSync(join(root, path))));
+  if (init.needsRuff(files, ruffFiles)) writeNew(root, "ruff.toml", init.RUFF_TOML);
   console.log("\nNext: run checks-not-prompts setup and fix what it lists.");
 }
 

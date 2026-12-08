@@ -41,6 +41,14 @@ test("after init, setup fails only on the CI commands left to name", () => {
   assert.doesNotMatch(result.stderr, /Ruff/);
 });
 
+test("init writes a Ruff config when pyproject.toml has no Ruff settings", () => {
+  const root = repo();
+  writeFileSync(join(root, "pyproject.toml"), "[project]\nname = \"app\"\n");
+  execFileSync("git", ["add", "."], { cwd: root });
+  cnp(root, "init");
+  assert.ok(existsSync(join(root, "ruff.toml")));
+});
+
 test("init never overwrites a file the repo has", () => {
   const root = repo();
   writeFileSync(join(root, "checks-not-prompts.json"), "{}\n");

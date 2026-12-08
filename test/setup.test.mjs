@@ -49,6 +49,12 @@ test("a command named in setup.ci that no workflow runs fails", () => {
   passes({});
 });
 
+test("a step that never runs, or only names the command, does not count", () => {
+  fails({ ".github/workflows/ci.yml": CI.replace("      - run: uv run pytest", "      - if: false\n        run: uv run pytest") }, /uv run pytest/);
+  fails({ ".github/workflows/ci.yml": CI.replace("run: uv run pytest", "run: echo uv run pytest") }, /uv run pytest/);
+  passes({ ".github/workflows/ci.yml": CI.replace("run: uv run pytest", "run: |\n          uv sync\n          uv run pytest -x") });
+});
+
 test("an empty setup.ci fails: CI must run the lint, types and tests", () => {
   fails({ "checks-not-prompts.json": JSON.stringify({ setup: { ci: [] } }) }, /"ci"/);
 });
@@ -60,13 +66,20 @@ test("Python code without a Ruff config fails", () => {
 test("a Ruff config below the minimum rules fails, and names the missing ones", () => {
   fails({ "app/main.py": "x = 1\n", "pyproject.toml": '[tool.ruff]\nline-length = 160\n' }, /BLE/);
   fails({ "app/main.py": "x = 1\n", "ruff.toml": 'lint.select = ["E", "F"]\n' }, /ARG/);
+  fails({ "app/main.py": "x = 1\n", "ruff.toml": 'lint.select = ["E", "F", "I", "UP", "B", "C4", "ARG", "RUF100"]\n' }, /BLE/);
 });
 
 test("ignoring a minimum Ruff rule fails, except E501 the formatter handles", () => {
   fails({ "app/main.py": "x = 1\n", "pyproject.toml": STRICT_RUFF.replace('["E501"]', '["E501", "BLE001"]') }, /BLE001/);
+  fails({ "app/main.py": "x = 1\n", "ruff.toml": '[lint]\nselect = ["ALL"]\nignore = ["ALL"]\n' }, /ALL/);
+  fails({ "app/main.py": "x = 1\n", "pyproject.toml": `${STRICT_RUFF}extend-ignore = ["F401"]\n` }, /F401/);
   passes({ "app/main.py": "x = 1\n", "pyproject.toml": STRICT_RUFF });
   passes({ "app/main.py": "x = 1\n", "ruff.toml": '[lint]\nselect = ["ALL"]\n' });
   passes({ "app/main.py": "x = 1\n", "pyproject.toml": '[tool.ruff.lint]\nselect = ["E", "F"]\nextend-select = ["I", "UP", "B", "BLE", "C4", "ARG", "RUF100"]\n' });
+});
+
+test("a path git quotes is still read", () => {
+  fails({ "café/tsconfig.json": '{ "compilerOptions": {} }' }, /café\/tsconfig\.json/);
 });
 
 test("a tsconfig without strict, or turning a strict flag off, fails", () => {

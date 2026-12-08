@@ -37,9 +37,13 @@ const ruffSettings = (path, text) => {
   const lint = ruff.lint ?? {};
   return {
     select: [...(lint.select ?? ruff.select ?? ["E4", "E7", "E9", "F"]), ...(lint["extend-select"] ?? ruff["extend-select"] ?? [])],
-    ignore: lint.ignore ?? ruff.ignore ?? []
+    ignore: [...(lint.ignore ?? ruff.ignore ?? []), ...(lint["extend-ignore"] ?? ruff["extend-ignore"] ?? [])]
   };
 };
+
+const covers = (selector, code) => selector === "ALL" || selector === code || (code.startsWith(selector) && /\d/.test(code[selector.length]));
+
+export const hasRuffSettings = (path, text) => Boolean(ruffSettings(path, text));
 
 export function ruffProblems(files, hasPython) {
   const configs = files.map(({ path, text }) => ({ path, settings: ruffSettings(path, text) })).filter((config) => config.settings);
@@ -47,9 +51,9 @@ export function ruffProblems(files, hasPython) {
     return hasPython ? [`The repo has Python code and no Ruff config: add [tool.ruff.lint] to pyproject.toml with select = ${JSON.stringify(RUFF_MINIMUM)}.`] : [];
   }
   return configs.flatMap(({ path, settings }) => {
-    const missing = RUFF_MINIMUM.filter((rule) => !settings.select.some((chosen) => chosen === "ALL" || rule.startsWith(chosen)));
+    const missing = RUFF_MINIMUM.filter((rule) => !settings.select.some((chosen) => covers(chosen, rule)));
     const loosened = settings.ignore.filter(
-      (ignored) => !RUFF_IGNORABLE.includes(ignored) && RUFF_MINIMUM.some((rule) => ignored.startsWith(rule) || rule.startsWith(ignored))
+      (ignored) => !RUFF_IGNORABLE.includes(ignored) && RUFF_MINIMUM.some((rule) => covers(rule, ignored) || covers(ignored, rule))
     );
     return [
       ...(missing.length > 0 ? [`${path}: Ruff does not select ${missing.join(", ")}: add ${missing.length > 1 ? "them" : "it"} to lint.select.`] : []),
@@ -95,13 +99,21 @@ export function biomeProblems(files) {
   });
 }
 
+const NEVER = [false, "false", "${{ false }}"];
+
 const runsIn = (workflow) =>
-  Object.values(parseYaml(workflow)?.jobs ?? {}).flatMap((job) => (job?.steps ?? []).map((step) => step?.run).filter((run) => typeof run === "string"));
+  Object.values(parseYaml(workflow)?.jobs ?? {})
+    .filter((job) => !NEVER.includes(job?.if))
+    .flatMap((job) => (job?.steps ?? []).filter((step) => !NEVER.includes(step?.if)).map((step) => step?.run))
+    .filter((run) => typeof run === "string")
+    .flatMap((run) => run.split("\n").map((line) => line.trim()));
+
+const runsCommand = (line, command) => line === command || line.startsWith(`${command} `);
 
 export function ciProblems(commands, workflows) {
   if (!commands?.length) {
     return [`Name the commands CI must run in "setup": {"ci": [...]} in checks-not-prompts.json: the lint, type check and test commands, such as "uv run pytest".`];
   }
   const runs = workflows.flatMap(({ text }) => runsIn(text));
-  return commands.filter((command) => !runs.some((run) => run.includes(command))).map((command) => `No workflow in .github/workflows runs "${command}": add a step that does.`);
+  return commands.filter((command) => !runs.some((line) => runsCommand(line, command))).map((command) => `No workflow in .github/workflows runs "${command}": add a step that does.`);
 }

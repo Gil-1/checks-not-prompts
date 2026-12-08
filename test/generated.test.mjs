@@ -40,6 +40,12 @@ test("a command that writes a file git does not have yet fails", () => {
   assert.match(result.stderr, /more\.txt/);
 });
 
+test("a listed file the command does not write, or git does not track, fails", () => {
+  const result = run(repo([{ run: "true", paths: ["types.txt", "missing.txt"] }], "id\nname\n"));
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /missing\.txt/);
+});
+
 test("a command that fails fails the check", () => {
   const result = run(repo([{ run: "exit 3", paths: ["types.txt"] }], "id\nname\n"));
   assert.equal(result.status, 1);
