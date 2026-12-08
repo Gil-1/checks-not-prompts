@@ -24,6 +24,12 @@ on:
       frozen:
         type: boolean
         default: false
+      setup:
+        type: boolean
+        default: false
+      actionlint:
+        type: boolean
+        default: false
       secrets:
         type: boolean
         default: true
@@ -56,6 +62,21 @@ jobs:
       - name: Frozen files unchanged
         if: inputs.frozen && github.event_name == 'pull_request'
         run: npx -y "github:Gil-1/checks-not-prompts#${{ inputs.version }}" frozen "--base=${{ github.event.pull_request.base.sha }}"
+      - name: Setup meets the minimum
+        if: inputs.setup
+        run: npx -y "github:Gil-1/checks-not-prompts#${{ inputs.version }}" setup
+      - name: Lint the GitHub workflows
+        if: inputs.actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          dir=$(mktemp -d)
+          curl -fsSL -o "$dir/actionlint.tar.gz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "$ACTIONLINT_SHA256  $dir/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$dir/actionlint.tar.gz" -C "$dir" actionlint
+          "$dir/actionlint"
 
   gitleaks:
     if: inputs.secrets && github.event_name == 'pull_request'

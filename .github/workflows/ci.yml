@@ -21,5 +21,6 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: node bin/checks-not-prompts.mjs comments
+      - run: node bin/checks-not-prompts.mjs setup
       - if: github.event_name == 'pull_request'
         run: node bin/checks-not-prompts.mjs ignore-markers "${{ github.event.pull_request.base.sha }}"

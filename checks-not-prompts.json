@@ -1,4 +1,9 @@
 {
   "skip": [],
-  "directiveProse": {}
+  "directiveProse": {},
+  "setup": {
+    "ci": [
+      "npm test"
+    ]
+  }
 }
