@@ -19,6 +19,8 @@ This repo collects strict, deterministic checks that hold the rules agents break
 | `comments` | A tracked file has a code comment. Lint, type and format directives, shebangs and action version tags are kept. Covers JS/TS, Python, YAML, shell, SQL, CSS, Docker files. |
 | `ignore-markers [base] [--all]` | The change adds an ignore marker since `base` (default `origin/main`): `eslint-disable`, `@ts-expect-error`, `noqa`, `type: ignore`, skipped or focused tests, `continue-on-error: true`, `\|\| true` in CI, and more. With `--all`, every marker in the repo. |
 | `copies [scan...] [--base=<commit>] [--all]` | The change adds code that copies code elsewhere, found with [jscpd](https://github.com/kucherenko/jscpd). Copies already on the base pass, so it can start on a repo that has some. A copy whose names changed still counts where a scan passes `--ignore-identifiers`. A long list matching itself one line down, and a match made only of names (two icon maps), are not copies. With `--all`, every copy in the repo. |
+| `adr-names` | An ADR breaks [Matt Pocock's ADR format](https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/ADR-FORMAT.md): its file is not `NNNN-slug.md`, its first line is not a `# ` title naming the decision (no number, date or "ADR" label), the slug does not follow the title (cutting it at a comma or semicolon is fine), or two ADRs share a number, as when two branches each took the next one. Turned on by `adrs`. |
+| `frozen [--base=<commit>]` | A file under `frozen` that the base already has is edited, deleted or renamed, such as an applied migration. New files pass. Turned on by `frozen`. |
 | `secrets-hook` | A Claude Code hook: blocks reading `.env` files, commands that print secrets, and keys pasted into prompts or files. |
 | reusable workflow | Runs the checks above on each pull request, plus a gitleaks scan of its commits. |
 
@@ -69,6 +71,8 @@ For Claude Code, in `.claude/settings.json`:
   "base": "origin/main",
   "find": { "web/src": "all" },
   "directiveProse": { "src/client.py": 1 },
+  "adrs": ["docs/adr"],
+  "frozen": ["db/migrations/"],
   "copies": {
     "web": { "paths": ["web/src"], "options": ["--ignore-identifiers", "--ignore", "**/*.json"] },
     "python": { "paths": ["src"], "options": ["--format", "python", "--ignore-identifiers"] }
@@ -77,6 +81,8 @@ For Claude Code, in `.claude/settings.json`:
 ```
 
 - `find`: what fails, for the whole repo or per folder. `new` (the default) fails only on what a change adds since `base`, so a check can start on a repo that already has problems. `all` fails on every copy and ignore marker already there. Give one value (`"find": "all"`) or folders (`"find": {"web/src": "all", "web/legacy": "new"}`): the deepest folder that holds a file wins, `"."` sets the rest of the repo, and anything not named stays `new`. A copy counts as `all` when either of its two places is. `--all` and `--new` override it for one run, to list everything left to clean.
+- `adrs`: the folders that hold ADRs. Without it, `adr-names` is off.
+- `frozen`: folders (ending in `/`) or files that never change once on the base. Without it, `frozen` is off.
 - `skip`: regular expressions for paths no check reads, such as generated code.
 - `copies`: named scans, each with the `paths` to read and the jscpd `options` for them. With no scan named, `copies` runs them all.
 - `directiveProse`: files allowed some text after a directive (`# noqa: BLE001 - why`). The count must match, so it only goes down as the code changes.

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
+import * as adrs from "../src/adr-names.mjs";
 import * as comments from "../src/comments.mjs";
 import * as copies from "../src/copies.mjs";
 import { loadConfig } from "../src/config.mjs";
@@ -119,6 +120,38 @@ function runCopies(root, config, args) {
   console.log("No copies to fix.");
 }
 
+function runAdrNames(root, config) {
+  const folders = config.adrs;
+  if (!folders?.length) return fail(`Turn this check on in checks-not-prompts.json with "adrs": the folders that hold ADRs, such as ["docs/adr"].`, []);
+  const problems = folders.flatMap((folder) => {
+    const at = join(root, folder);
+    if (!existsSync(at)) return [`${folder} does not exist: fix "adrs" in checks-not-prompts.json.`];
+    const files = readdirSync(at).filter((name) => name.endsWith(".md"));
+    return adrs.adrProblems(folder, files.map((name) => ({ name, text: readFileSync(join(at, name), "utf8") })));
+  });
+  if (problems.length > 0) return fail(adrs.RULE, problems);
+  console.log(`ADR names follow their titles in ${folders.join(", ")}.`);
+}
+
+function runFrozen(root, config, args) {
+  const paths = config.frozen;
+  if (!paths?.length) return fail(`Turn this check on in checks-not-prompts.json with "frozen": the folders or files that never change once on the base, such as ["db/migrations/"].`, []);
+  const from = args.find((arg) => arg.startsWith("--base="))?.slice("--base=".length) ?? config.base;
+  const since = startOf(root, from);
+  if (!since) return fail(`Can't find "${from}" to compare with. Fetch it, or pass the base: checks-not-prompts frozen --base=<branch or commit>.`, []);
+  const changed = git(["diff", "--name-status", "--no-renames", "--diff-filter=MDT", since, "HEAD", "--", ...paths], root)
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split("\t")[1]);
+  if (changed.length > 0) return fail(FROZEN_RULE, changed.map((path) => `${path} is on ${from} already`));
+  console.log(`No file in ${paths.join(", ")} changed since ${from}.`);
+}
+
+const FROZEN_RULE = [
+  "These files never change once they are on the main branch: something already ran them or relies on them as they are.",
+  "Put the change in a new file instead, such as a new migration. Never edit, delete or renumber one that is there."
+].join("\n");
+
 function runSecretsHook() {
   const what = secrets.blockedReason(JSON.parse(readFileSync(0, "utf8")));
   if (!what) return;
@@ -133,6 +166,8 @@ const USAGE = `Usage: checks-not-prompts <check> [args]
                            fail on ignore markers added since base (default origin/main), or on every one with --all
   copies [scan...] [--base=<commit>] [--all|--new]
                            fail on code copied since base, or on every copy with --all, with jscpd (named scans in checks-not-prompts.json)
+  adr-names                fail when an ADR's file name and title disagree, or two ADRs share a number ("adrs" in checks-not-prompts.json)
+  frozen [--base=<commit>] fail when a file under "frozen" in checks-not-prompts.json changed since base
   secrets-hook             Claude Code hook: read the hook event on stdin, block secrets`;
 
 const [command, ...args] = process.argv.slice(2);
@@ -141,6 +176,8 @@ const root = () => git(["rev-parse", "--show-toplevel"], process.cwd()).trim();
 if (command === "comments") runComments(root(), loadConfig(root()), args);
 else if (command === "ignore-markers") runIgnoreMarkers(root(), loadConfig(root()), args);
 else if (command === "copies") runCopies(root(), loadConfig(root()), args);
+else if (command === "adr-names") runAdrNames(root(), loadConfig(root()));
+else if (command === "frozen") runFrozen(root(), loadConfig(root()), args);
 else if (command === "secrets-hook") runSecretsHook();
 else {
   console.error(USAGE);
