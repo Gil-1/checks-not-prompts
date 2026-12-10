@@ -49,22 +49,22 @@ jobs:
           node-version: 24
       - name: No code comments
         if: inputs.comments
-        run: npx -y "github:Gil-1/checks-not-prompts#${{ inputs.version }}" comments
+        run: npx -y "github:edge-solutions-hq/checks-not-prompts#${{ inputs.version }}" comments
       - name: No new ignore markers
         if: inputs.ignore-markers && github.event_name == 'pull_request'
-        run: npx -y "github:Gil-1/checks-not-prompts#${{ inputs.version }}" ignore-markers "${{ github.event.pull_request.base.sha }}"
+        run: npx -y "github:edge-solutions-hq/checks-not-prompts#${{ inputs.version }}" ignore-markers "${{ github.event.pull_request.base.sha }}"
       - name: No new copies
         if: inputs.copies && github.event_name == 'pull_request'
-        run: npx -y "github:Gil-1/checks-not-prompts#${{ inputs.version }}" copies "--base=${{ github.event.pull_request.base.sha }}"
+        run: npx -y "github:edge-solutions-hq/checks-not-prompts#${{ inputs.version }}" copies "--base=${{ github.event.pull_request.base.sha }}"
       - name: ADR names follow their titles
         if: inputs.adr-names
-        run: npx -y "github:Gil-1/checks-not-prompts#${{ inputs.version }}" adr-names
+        run: npx -y "github:edge-solutions-hq/checks-not-prompts#${{ inputs.version }}" adr-names
       - name: Frozen files unchanged
         if: inputs.frozen && github.event_name == 'pull_request'
-        run: npx -y "github:Gil-1/checks-not-prompts#${{ inputs.version }}" frozen "--base=${{ github.event.pull_request.base.sha }}"
+        run: npx -y "github:edge-solutions-hq/checks-not-prompts#${{ inputs.version }}" frozen "--base=${{ github.event.pull_request.base.sha }}"
       - name: Setup meets the minimum
         if: inputs.setup
-        run: npx -y "github:Gil-1/checks-not-prompts#${{ inputs.version }}" setup
+        run: npx -y "github:edge-solutions-hq/checks-not-prompts#${{ inputs.version }}" setup
       - name: Lint the GitHub workflows
         if: inputs.actionlint
         env:

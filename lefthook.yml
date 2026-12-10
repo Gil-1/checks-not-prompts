@@ -1,6 +1,6 @@
 pre-push:
   jobs:
     - name: checks-not-prompts comments
-      run: npx -y github:Gil-1/checks-not-prompts#v0 comments
+      run: npx -y github:edge-solutions-hq/checks-not-prompts#v0 comments
     - name: checks-not-prompts ignore-markers
-      run: npx -y github:Gil-1/checks-not-prompts#v0 ignore-markers
+      run: npx -y github:edge-solutions-hq/checks-not-prompts#v0 ignore-markers
