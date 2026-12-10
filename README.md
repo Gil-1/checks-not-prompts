@@ -32,9 +32,9 @@ This repo collects strict, deterministic checks that hold the rules agents break
 Node 22 or later. No install: run it from GitHub, pinned to a tag.
 
 ```sh
-npx -y github:Gil-1/checks-not-prompts#v0 comments
-npx -y github:Gil-1/checks-not-prompts#v0 ignore-markers origin/main
-npx -y github:Gil-1/checks-not-prompts#v0 copies
+npx -y github:edge-solutions-hq/checks-not-prompts#v0 comments
+npx -y github:edge-solutions-hq/checks-not-prompts#v0 ignore-markers origin/main
+npx -y github:edge-solutions-hq/checks-not-prompts#v0 copies
 ```
 
 In CI:
@@ -42,14 +42,14 @@ In CI:
 ```yaml
 jobs:
   checks-not-prompts:
-    uses: Gil-1/checks-not-prompts/.github/workflows/checks.yml@v0
+    uses: edge-solutions-hq/checks-not-prompts/.github/workflows/checks.yml@v0
 ```
 
 Before each push, with [lefthook](https://lefthook.dev):
 
 ```yaml
 remotes:
-  - git_url: https://github.com/Gil-1/checks-not-prompts
+  - git_url: https://github.com/edge-solutions-hq/checks-not-prompts
     ref: v0
 ```
 
@@ -58,8 +58,8 @@ For Claude Code, in `.claude/settings.json`:
 ```json
 {
   "hooks": {
-    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "npx -y github:Gil-1/checks-not-prompts#v0 secrets-hook" }] }],
-    "PreToolUse": [{ "matcher": "Bash|Read|Grep|Write|Edit|MultiEdit", "hooks": [{ "type": "command", "command": "npx -y github:Gil-1/checks-not-prompts#v0 secrets-hook" }] }]
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "npx -y github:edge-solutions-hq/checks-not-prompts#v0 secrets-hook" }] }],
+    "PreToolUse": [{ "matcher": "Bash|Read|Grep|Write|Edit|MultiEdit", "hooks": [{ "type": "command", "command": "npx -y github:edge-solutions-hq/checks-not-prompts#v0 secrets-hook" }] }]
   }
 }
 ```

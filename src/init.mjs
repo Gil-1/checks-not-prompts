@@ -31,7 +31,7 @@ export function workflowFor(settings) {
     "",
     "jobs:",
     "  checks-not-prompts:",
-    "    uses: Gil-1/checks-not-prompts/.github/workflows/checks.yml@v0",
+    "    uses: edge-solutions-hq/checks-not-prompts/.github/workflows/checks.yml@v0",
     "    with:",
     ...inputs.map((input) => `      ${input}`),
     ""
@@ -42,4 +42,4 @@ export const RUFF_TOML = `[lint]\nselect = ${JSON.stringify(RUFF_MINIMUM).replac
 
 export const needsRuff = (files, ruffFiles) => files.some((path) => PYTHON.test(path)) && !ruffFiles.some(({ path, text }) => hasRuffSettings(path, text));
 
-export const callsSharedWorkflow = (workflows) => workflows.some(({ text }) => text.includes("Gil-1/checks-not-prompts/.github/workflows/checks.yml"));
+export const callsSharedWorkflow = (workflows) => workflows.some(({ text }) => text.includes("edge-solutions-hq/checks-not-prompts/.github/workflows/checks.yml"));
